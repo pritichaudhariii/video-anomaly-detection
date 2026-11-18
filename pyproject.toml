@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vad"
+version = "0.1.0"
+description = "3D CNN incident classification for surveillance video with a RAG agent that drafts incident reports"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Priti Chaudhari" }]
+dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "scikit-learn>=1.3", "requests>=2.31"]
+
+[project.optional-dependencies]
+torch = ["torch>=2.3", "torchvision>=0.18"]
+agent = ["langgraph>=0.2"]
+qdrant = ["qdrant-client>=1.10"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.5"]
+
+[project.scripts]
+vad = "vad.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vad*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
