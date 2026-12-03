@@ -1,3 +1,5 @@
+import json
+
 import cv2
 import numpy as np
 import pytest
@@ -24,9 +26,14 @@ def video(tmp_path):
 
 @pytest.fixture
 def dataset_dir(tmp_path):
+    segments = {}
     for folder, n in (("Arson", 4), ("Fighting", 4), ("Normal_Videos_event", 6), ("README_not_a_class", 1)):
         d = tmp_path / "data" / folder
         d.mkdir(parents=True)
         for i in range(n):
             write_video(d / f"{folder}{i:03d}.avi", frames=20)
+            if folder != "README_not_a_class":
+                label = "Normal" if folder.startswith("Normal") else folder
+                segments[f"{folder}/{folder}{i:03d}.avi"] = [0, 0, "Normal"] if label == "Normal" else [0.0, 0.5, label]
+    (tmp_path / "data" / "segments.json").write_text(json.dumps(segments))
     return tmp_path / "data"

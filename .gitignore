@@ -13,3 +13,4 @@ runs/
 *.pt
 *.mp4
 *.avi
+*.onnx

@@ -24,3 +24,5 @@ jobs:
       - run: ruff check .
       - name: Tests (includes a 1-epoch training smoke test on synthetic clips)
         run: pytest -q -rs
+      - name: Report-agent evaluation (offline, template drafter; fails on any failing case)
+        run: vad agent-eval

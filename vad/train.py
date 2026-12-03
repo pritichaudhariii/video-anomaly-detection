@@ -112,6 +112,17 @@ def train(args) -> dict:
     model.load_state_dict(ckpt["state_dict"])
     test = evaluate(model, test_dl, device)
     result = {"arch": args.arch, "best_val_macro_f1": best_f1, "test": test, "history": history}
+    segments_file = Path(args.data) / "segments.json" if args.data else None
+    if segments_file and segments_file.exists():
+        from .classifier import CNNClassifier
+        from .eval_segments import evaluate_segments, load_segments
+
+        clf = CNNClassifier(str(out / "best.pt"), device=str(device))
+        result["segments"] = evaluate_segments(clf, load_segments(segments_file), args.data, only={s.path for s in te})
+        seg = result["segments"]
+        print(f"segments (test split, {seg['n_videos']} videos): mean peak IoU={seg['mean_peak_iou']} "
+              f"detection@{seg['iou_threshold']}={seg['detection_rate']} window AUC={seg['mean_window_auc']} "
+              f"false alarms={seg['false_alarm_rate']}")
     (out / "metrics.json").write_text(json.dumps(result, indent=2))
     print(f"test accuracy={test['accuracy']:.3f} macro_f1={test['macro_f1']:.3f}")
     return result

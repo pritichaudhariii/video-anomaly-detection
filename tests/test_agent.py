@@ -101,3 +101,21 @@ def test_validate_and_redact():
     assert "citations not in sources" in validate(r)[0]
     assert redact("call +1 206-555-0142 or a@b.com, plate number ABC-1234") == \
         "call [REDACTED_PHONE] or [REDACTED_EMAIL], [REDACTED_PLATE]"
+
+
+def test_template_draft_redacts_personal_data_from_procedures(retriever):
+    chunks = [c for c in load_chunks()]
+    for c in chunks:
+        if c.cls == "Arson" and c.section == "Immediate actions":
+            c.text += "\n5. Call the fire marshal on 206-555-0199 or fire.marshal@example.org."
+    state = IncidentAgent(FakeClassifier("Arson"), InMemoryRetriever(chunks)).run("v.mp4", use_langgraph=False)
+    assert state["problems"] == [] and state["drafts"] == 1
+    joined = " ".join(state["report"].actions)
+    assert "206-555-0199" not in joined and "example.org" not in joined and "[REDACTED_PHONE]" in joined
+
+
+def test_redaction_marker_is_not_a_citation():
+    r = IncidentReport("INC-1", "c", "v", "Arson", "P1", 0.9, True, "s", ["t"], ["call [REDACTED_EMAIL]"], ["doc/a"])
+    assert validate(r) == ["1 action(s) without a [source] citation"]
+    r.actions = ["call [REDACTED_EMAIL] [doc/a]"]
+    assert validate(r) == []

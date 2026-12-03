@@ -122,7 +122,7 @@ class IncidentAgent:
                     if m and d.section.lower().startswith("priorities") and p.label not in line:
                         continue
                     if m:
-                        actions.append(f"{m.group(1).strip()} [{d.doc_id}]")
+                        actions.append(f"{redact(m.group(1).strip())} [{d.doc_id}]")
         return IncidentReport(summary=summary, timeline=self._timeline(p), actions=actions[:8], **self._base(state, p, docs))
 
     def _llm_draft(self, state: AgentState, p: Prediction, docs: list[Chunk]) -> tuple[IncidentReport, int]:

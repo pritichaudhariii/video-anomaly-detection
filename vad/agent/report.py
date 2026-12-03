@@ -61,6 +61,12 @@ class IncidentReport:
 
 
 REQUIRED = ("summary", "timeline", "actions", "sources")
+_CITATION = re.compile(r"\[([\w/\-]+)\]")
+
+
+def citations(text: str) -> list[str]:
+    """`[doc_id]` references in an action; redaction markers such as [REDACTED_EMAIL] do not count."""
+    return [m for m in _CITATION.findall(text) if not m.startswith("REDACTED_")]
 
 
 def validate(report: IncidentReport) -> list[str]:
@@ -69,10 +75,10 @@ def validate(report: IncidentReport) -> list[str]:
     for name in REQUIRED:
         if not getattr(report, name):
             problems.append(f"missing {name}")
-    uncited = [a for a in report.actions if not re.search(r"\[[\w/\-]+\]", a)]
+    uncited = [a for a in report.actions if not citations(a)]
     if uncited:
         problems.append(f"{len(uncited)} action(s) without a [source] citation")
-    cited = {m for a in report.actions for m in re.findall(r"\[([\w/\-]+)\]", a)}
+    cited = {m for a in report.actions for m in citations(a)}
     unknown = cited - set(report.sources)
     if unknown:
         problems.append(f"citations not in sources: {sorted(unknown)}")

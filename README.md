@@ -25,6 +25,55 @@ flowchart LR
     C -->|ok| O[Incident report<br/>priority, timeline,<br/>cited actions, review flag]
 ```
 
+## Measured
+
+Everything below was produced on this machine (Apple M2 laptop, CPU only, no dataset) by commands in the repo, so it
+is reproducible but says nothing about accuracy on UCF-Crime: **no trained weights or dataset numbers are committed**
+(see [Results](#results)). What *is* measured: how fast the backbones run, whether the ONNX export is faithful, and
+whether the report agent keeps its contract on every incident class.
+
+**Inference speed** ([docs/benchmark.md](docs/benchmark.md), `vad bench`): one 16-frame 112px window, Kinetics-400
+weights, PyTorch 2.15 vs ONNX Runtime 1.32 (opset 17), 4 threads, median of 20 windows. Batch 1 excerpt; batch 4 and
+p95 are in the full table.
+
+| Architecture | Params (M) | Size (MB) | Backend | Median ms / window | Windows / s |
+|---|---:|---:|---|---:|---:|
+| r3d_18 | 33.17 | 126.6 | torch | 376.3 | 2.56 |
+| r3d_18 | 33.17 | 126.5 | onnxruntime | 307.6 | 3.29 |
+| r2plus1d_18 | 31.31 | 119.5 | torch | 217.1 | 4.45 |
+| r2plus1d_18 | 31.31 | 119.4 | onnxruntime | 254.7 | 3.88 |
+| mc3_18 | 11.50 | 43.9 | torch | 350.1 | 2.76 |
+| mc3_18 | 11.50 | 43.9 | onnxruntime | 276.0 | 3.52 |
+
+ONNX Runtime logits match PyTorch to ~1e-6, so the export can stand in for the PyTorch model. At 3-4 windows/s a
+laptop CPU keeps up with roughly 6-8 s of video per second at the default 2 s stride. Two back-to-back runs of the same
+command differed by up to ~25% per cell on the PyTorch side (r3d_18 batch 1: 296 vs 376 ms median) and much less for
+ONNX Runtime (258 vs 308 ms at batch 1, 263 vs 265 ms at batch 4), so read the table as a range, not a ranking: ONNX
+Runtime is consistently the steadier backend, batching does not help on this CPU, and the three backbones land within
+the same ~250-400 ms per window despite mc3_18 having a third of the parameters.
+
+**Report agent** ([docs/agent-eval.md](docs/agent-eval.md), `vad agent-eval`, also a CI gate): the LangGraph
+`classify -> retrieve -> draft -> validate` loop over all 13 incident classes plus a low-confidence case and a case
+with an email and licence plate injected into the retrieved procedure, template drafter, offline. **15/15 cases pass**:
+first-draft validity 1.00, 0 retries, citation precision 1.00 (every `[source]` names a retrieved document), all
+sections present, redaction 1.00, review-flag accuracy 1.00 (P1/P2 and confidence < 0.6 always flagged), Normal
+short-circuits without a report; 0.5 s for the suite. The LLM drafter is skipped in the doc because `LLM_BASE_URL`
+was not set; set it and re-run to add that table. The first run of this suite caught that the template drafter did
+not scrub personal data copied from procedures; fixed and tested.
+
+**Temporal localisation** (`vad/metrics.py`, `vad eval-segments`): temporal IoU of the predicted incident extent,
+detection at IoU >= 0.5 with the right label, window-level ROC AUC and the false-alarm rate on Normal videos, computed
+from a `segments.json` next to the dataset (format under [Dataset](#dataset)). `vad.train` adds them to
+`metrics.json` for the test split when the file exists. Only unit-tested on synthetic window scores here, for want of
+the labelled videos.
+
+```bash
+pip install -e ".[bench]"                     # onnx + onnxruntime
+vad bench --arch r3d_18 r2plus1d_18 mc3_18 --batch 1 4 --clips 20 --onnx --md docs/benchmark.md
+vad agent-eval --md docs/agent-eval.md        # exit code 1 if any case fails
+vad eval-segments --checkpoint runs/r3d18/best.pt --segments data/UCF-Crime/segments.json
+```
+
 ## What's inside
 
 | Part | Details |
@@ -32,7 +81,8 @@ flowchart LR
 | **Video pipeline** (`vad/video.py`) | OpenCV decoding with sequential `grab()` (no costly seeks), resize + center crop, uniform/jittered clip sampling for training, overlapping sliding windows for inference. |
 | **Model** (`vad/model.py`) | torchvision `r3d_18`, `r2plus1d_18` or `mc3_18` pretrained on Kinetics-400; new dropout + linear head; early blocks frozen by default (`--freeze-until layer3`) for small labelled datasets. |
 | **Training** (`vad/train.py`) | Stratified per-video splits, inverse-frequency class weights (UCF-Crime is dominated by Normal), label smoothing, AdamW with warmup + cosine, mixed precision on GPU, gradient clipping, best checkpoint by validation **macro-F1**, test report with per-class precision/recall/F1 and confusion matrix. |
-| **Inference** (`vad/classifier.py`) | Window-level softmax with **top-k anomaly pooling**, so a 4-second fight inside a 5-minute normal video is not averaged away. Returns the peak segment timestamps for the report timeline. |
+| **Inference** (`vad/classifier.py`) | Window-level softmax with **top-k anomaly pooling**, so a 4-second fight inside a 5-minute normal video is not averaged away. Returns per-window anomaly scores and the peak segment (grown over neighbouring same-label windows) for the report timeline and the localisation metrics. |
+| **Measurement** (`vad/bench.py`, `vad/eval_segments.py`, `vad/agent/eval.py`) | CPU latency / throughput benchmark with ONNX export and a PyTorch-vs-ONNX Runtime check; temporal IoU / detection / window AUC against labelled segments; an offline evaluation of the report agent over every class (validation, retries, citation precision, redaction, review flag). Outputs in `docs/`. |
 | **Report agent** (`vad/agent/`) | LangGraph `StateGraph`: `classify -> retrieve -> draft -> validate`, with a conditional retry loop. Retrieval is filtered to the predicted class plus general policies. Validation enforces required sections, a `[source]` citation on every action, citations that exist in the retrieved set, and no personal data. After two failed drafts the report is published but **forced to human review**. P1/P2 incidents and low-confidence predictions are always flagged for review. |
 | **Knowledge base** (`knowledge/`) | One response procedure per incident class plus evidence handling, escalation matrix and model-limitation policies. `scripts/ingest_docs.py` bulk-loads any folder of markdown (for example exported past incident reports) into Qdrant. |
 | **Serving** | FastAPI `POST /analyze` (file type and size limits, temp files always deleted), CLI `vad report`, Docker image with CPU PyTorch, docker compose with Qdrant. |
@@ -51,6 +101,20 @@ data/UCF-Crime/
 
 Folder names are normalised automatically (`Normal_Videos_event` -> `Normal`, `Road_Accidents` -> `RoadAccidents`).
 Any dataset with one folder per class works the same way.
+
+Optional `data/UCF-Crime/segments.json` with one labelled anomaly segment per video (seconds, paths relative to the
+dataset root; Normal videos use `[0, 0, "Normal"]`) turns on the localisation metrics in `vad.train` (test split only)
+and `vad eval-segments`:
+
+```json
+{
+  "Arson/Arson001_x264.mp4": [12.0, 30.5, "Arson"],
+  "Normal_Videos_event/Normal_Videos003_x264.mp4": [0, 0, "Normal"]
+}
+```
+
+The UCF-Crime temporal annotations ship as a text file with up to two segments per test video in frames; convert the
+first segment with `frames / fps` to produce this file.
 
 ## Quick start
 
@@ -125,17 +189,22 @@ This report was generated automatically and must be confirmed by an operator bef
 make test
 ```
 
-CI installs CPU PyTorch and runs everything, including a **one-epoch training smoke test** on synthetic videos and a
-checkpoint -> `CNNClassifier` round trip, the LangGraph agent with a fake classifier and fake LLM (retry on invalid drafts,
-redaction, forced review), video decoding and sliding windows on generated clips, split/weighting logic, and the pooling
-behaviour on short incidents inside long normal videos.
+CI installs CPU PyTorch, runs `ruff check .`, the test suite and then `vad agent-eval` as a gate (any failing case
+fails the build). The 44 tests include a **one-epoch training smoke test** on synthetic videos with a `segments.json`
+(checkpoint -> `CNNClassifier` round trip plus the localisation report), the LangGraph agent with a fake classifier and
+fake LLM (retry on invalid drafts, redaction of personal data copied from procedures, forced review), the agent
+evaluation suite through both the LangGraph and plain-Python runners, the segment metrics on synthetic window scores
+(IoU, window labels, rank-based AUC with ties, aggregation), a tiny benchmark run with an ONNX export that must match
+PyTorch, video decoding and sliding windows on generated clips, split/weighting logic, and the pooling behaviour on
+short incidents inside long normal videos.
 
 ## Results
 
-No trained weights or benchmark numbers are committed. Train on your copy of the dataset and the run writes its own
-`metrics.json` (accuracy, macro-F1, per-class scores, confusion matrix). When reporting results, quote **macro-F1** next
-to accuracy: because most UCF-Crime footage is Normal, accuracy alone can look high while rare classes are poorly
-recognised.
+No trained weights or dataset numbers are committed; the figures under [Measured](#measured) are speed and agent-contract
+checks, not accuracy. Train on your copy of the dataset and the run writes its own `metrics.json` (accuracy, macro-F1,
+per-class scores, confusion matrix, and the localisation block when `segments.json` exists). When reporting results,
+quote **macro-F1** next to accuracy: because most UCF-Crime footage is Normal, accuracy alone can look high while rare
+classes are poorly recognised; for localisation quote detection@0.5 together with the false-alarm rate on Normal videos.
 
 ## Responsible use
 
@@ -156,11 +225,15 @@ vad/
   data.py          dataset index, stratified splits, class weights
   model.py         3D CNN backbones and tensor conversion
   train.py         training / evaluation loop
-  metrics.py       accuracy, macro-F1, per-class report, confusion matrix
-  classifier.py    windowed inference and top-k pooling
-  agent/           retriever (in-memory | Qdrant), report model + validation, LangGraph agent, LLM client
+  metrics.py       accuracy, macro-F1, per-class report, confusion matrix; temporal IoU, window labels, ROC AUC
+  classifier.py    windowed inference, top-k pooling, peak extent and localisation against a labelled segment
+  eval_segments.py segments.json loader and per-video / aggregate localisation report (vad eval-segments)
+  bench.py         CPU benchmark, ONNX export and ONNX Runtime comparison (vad bench)
+  agent/           retriever (in-memory | Qdrant), report model + validation, LangGraph agent, LLM client,
+                   eval.py: offline evaluation over every class (vad agent-eval)
   cli.py, api.py
 knowledge/         procedures (one per class) and policies
+docs/              benchmark.md and agent-eval.md, written by the commands above
 scripts/           ingest_docs.py
 tests/
 ```

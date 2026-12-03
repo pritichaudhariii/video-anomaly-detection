@@ -21,6 +21,7 @@ class Segment:
     end_s: float
     label: str
     confidence: float
+    anomaly_score: float = 0.0  # 1 - P(Normal) for this window, used for localisation metrics
 
 
 @dataclass
@@ -42,6 +43,34 @@ class Prediction:
         anomalous = [s for s in self.segments if s.label == self.label]
         return max(anomalous, key=lambda s: s.confidence) if anomalous else None
 
+    @property
+    def peak_extent(self) -> tuple[float, float] | None:
+        """The peak window grown over neighbouring windows with the same label: the span the report timeline lists."""
+        peak = self.peak_segment
+        if peak is None:
+            return None
+        idx = next(i for i, s in enumerate(self.segments) if s is peak)
+        lo = hi = idx
+        while lo > 0 and self.segments[lo - 1].label == self.label:
+            lo -= 1
+        while hi + 1 < len(self.segments) and self.segments[hi + 1].label == self.label:
+            hi += 1
+        return (self.segments[lo].start_s, self.segments[hi].end_s)
+
+    @property
+    def windows(self) -> list[tuple[float, float]]:
+        return [(s.start_s, s.end_s) for s in self.segments]
+
+    @property
+    def anomaly_scores(self) -> np.ndarray:
+        return np.array([s.anomaly_score for s in self.segments], dtype=float)
+
+    def localisation(self, segment: tuple[float, float], iou_threshold: float = 0.5) -> dict:
+        """Temporal IoU / detection / window AUC against a labelled anomaly segment (see `vad.metrics.segment_metrics`)."""
+        from .metrics import segment_metrics
+
+        return segment_metrics(self.windows, self.anomaly_scores, self.peak_extent, segment, iou_threshold)
+
 
 class Classifier(Protocol):
     def predict(self, video_path: str) -> Prediction: ...
@@ -62,9 +91,9 @@ def pool_windows(window_probs: np.ndarray, windows: list[tuple[float, float]], c
         masked[normal_idx] = -1
         label_idx = int(masked.argmax())
     segments = []
-    for (s, e), probs in zip(windows, window_probs, strict=False):
+    for (s, e), probs, a in zip(windows, window_probs, anomaly_score, strict=False):
         i = int(probs.argmax())
-        segments.append(Segment(round(s, 2), round(e, 2), classes[i], round(float(probs[i]), 3)))
+        segments.append(Segment(round(s, 2), round(e, 2), classes[i], round(float(probs[i]), 3), round(float(a), 4)))
     return Prediction(
         label=classes[label_idx],
         confidence=round(float(pooled[label_idx]), 3),
