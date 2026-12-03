@@ -24,7 +24,7 @@ Columns: *first draft* = the first draft passed validation (no retry); *cites* =
 | Vandalism (low confidence) | P3 | 0.45 | yes | 0 | 4 | 4 (1.00) | yes | yes | yes / yes | yes |
 | Shoplifting (PII in procedure) | P3 | 0.80 | yes | 0 | 4 | 4 (1.00) | yes | yes | no / no | yes |
 
-**15/15 cases pass.** First-draft validity 1.00, mean retries 0.00, citation precision 1.00, sections present 1.00, redaction 1.00, review-flag accuracy 1.00; a Normal prediction ends the graph without retrieval or a report: yes. 0.50 s for the suite.
+**15/15 cases pass.** First-draft validity 1.00, mean retries 0.00, citation precision 1.00, sections present 1.00, redaction 1.00, review-flag accuracy 1.00; a Normal prediction ends the graph without retrieval or a report: yes. 0.56 s for the suite.
 
 ## LLM drafter
 
