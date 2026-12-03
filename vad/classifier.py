@@ -62,13 +62,13 @@ def pool_windows(window_probs: np.ndarray, windows: list[tuple[float, float]], c
         masked[normal_idx] = -1
         label_idx = int(masked.argmax())
     segments = []
-    for (s, e), probs in zip(windows, window_probs):
+    for (s, e), probs in zip(windows, window_probs, strict=False):
         i = int(probs.argmax())
         segments.append(Segment(round(s, 2), round(e, 2), classes[i], round(float(probs[i]), 3)))
     return Prediction(
         label=classes[label_idx],
         confidence=round(float(pooled[label_idx]), 3),
-        probabilities={c: round(float(p), 4) for c, p in zip(classes, pooled)},
+        probabilities={c: round(float(p), 4) for c, p in zip(classes, pooled, strict=False)},
         segments=segments,
         duration_s=windows[-1][1] if windows else 0.0,
     )

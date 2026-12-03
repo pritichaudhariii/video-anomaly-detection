@@ -6,7 +6,7 @@ import numpy as np
 
 def confusion_matrix(y_true, y_pred, num_classes: int) -> np.ndarray:
     cm = np.zeros((num_classes, num_classes), dtype=np.int64)
-    for t, p in zip(y_true, y_pred):
+    for t, p in zip(y_true, y_pred, strict=False):
         cm[t, p] += 1
     return cm
 

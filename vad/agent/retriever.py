@@ -97,7 +97,7 @@ class QdrantRetriever:
             part = chunks[i:i + batch]
             vecs = self.embed([f"{c.title} {c.section} {c.text}" for c in part])
             self.client.upsert(self.collection, points=[
-                self.qm.PointStruct(id=c.id, vector=v.tolist(), payload=c.__dict__) for c, v in zip(part, vecs)])
+                self.qm.PointStruct(id=c.id, vector=v.tolist(), payload=c.__dict__) for c, v in zip(part, vecs, strict=False)])
 
     def search(self, query: str, cls: str, k: int = 4) -> list[tuple[Chunk, float]]:
         qm = self.qm

@@ -50,7 +50,7 @@ async def analyze(video: UploadFile = File(...), camera_id: str = Form("unknown"
         path = fh.name
     try:
         state = get_agent().run(path, camera_id)
-    except IOError as exc:
+    except OSError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
         os.unlink(path)

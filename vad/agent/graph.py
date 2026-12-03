@@ -20,7 +20,7 @@ import json
 import os
 import re
 import uuid
-from typing import Any, Optional, TypedDict
+from typing import Any, TypedDict
 
 from ..classifier import Classifier, Prediction
 from ..labels import SEVERITY
@@ -36,7 +36,7 @@ class AgentState(TypedDict, total=False):
     camera_id: str
     prediction: Prediction
     docs: list[Chunk]
-    report: Optional[IncidentReport]
+    report: IncidentReport | None
     problems: list[str]
     drafts: int
     llm_tokens: int

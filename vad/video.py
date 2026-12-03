@@ -29,7 +29,7 @@ class VideoInfo:
 def probe(path: str | Path) -> VideoInfo:
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
-        raise IOError(f"cannot open video {path}")
+        raise OSError(f"cannot open video {path}")
     info = VideoInfo(str(path), int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), cap.get(cv2.CAP_PROP_FPS) or 30.0,
                      int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
     cap.release()
@@ -49,7 +49,7 @@ def read_frames(path: str | Path, indices: list[int], size: int = 112, short_sid
     """Decode the given frame indices (sorted, may repeat) -> uint8 RGB array (T, size, size, 3)."""
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
-        raise IOError(f"cannot open video {path}")
+        raise OSError(f"cannot open video {path}")
     wanted = sorted(set(indices))
     got: dict[int, np.ndarray] = {}
     pos, last = 0, None
@@ -68,7 +68,7 @@ def read_frames(path: str | Path, indices: list[int], size: int = 112, short_sid
             got[idx] = last
     cap.release()
     if not got:
-        raise IOError(f"no frames decoded from {path}")
+        raise OSError(f"no frames decoded from {path}")
     fallback = got[max(got)]
     return np.stack([got.get(i, fallback) for i in indices])
 
@@ -79,9 +79,9 @@ def uniform_indices(total: int, num: int, jitter: bool = False, rng: np.random.G
     edges = np.linspace(0, total, num + 1)
     if jitter:
         rng = rng or np.random.default_rng()
-        idx = [int(rng.uniform(a, max(a, b - 1))) for a, b in zip(edges[:-1], edges[1:])]
+        idx = [int(rng.uniform(a, max(a, b - 1))) for a, b in zip(edges[:-1], edges[1:], strict=False)]
     else:
-        idx = [int((a + b) / 2) for a, b in zip(edges[:-1], edges[1:])]
+        idx = [int((a + b) / 2) for a, b in zip(edges[:-1], edges[1:], strict=False)]
     return [min(i, total - 1) for i in idx]
 
 
