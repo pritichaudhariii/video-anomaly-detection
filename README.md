@@ -13,7 +13,7 @@ report for an operator to review.
 ```mermaid
 flowchart LR
     V[Video upload] --> W[Sliding windows<br/>16 frames x 112px<br/>OpenCV]
-    W --> M[3D CNN<br/>R3D-18 / R(2+1)D-18<br/>Kinetics-400 pretrained]
+    W --> M["3D CNN<br/>R3D-18 / R(2+1)D-18<br/>Kinetics-400 pretrained"]
     M --> P[Top-k window pooling<br/>video label + peak segment]
     P -->|Normal| E((done))
     P -->|Incident| G
