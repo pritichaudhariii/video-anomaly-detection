@@ -57,9 +57,12 @@ the same ~250-400 ms per window despite mc3_18 having a third of the parameters.
 with an email and licence plate injected into the retrieved procedure, template drafter, offline. **15/15 cases pass**:
 first-draft validity 1.00, 0 retries, citation precision 1.00 (every `[source]` names a retrieved document), all
 sections present, redaction 1.00, review-flag accuracy 1.00 (P1/P2 and confidence < 0.6 always flagged), Normal
-short-circuits without a report; 0.5 s for the suite. The LLM drafter is skipped in the doc because `LLM_BASE_URL`
-was not set; set it and re-run to add that table. The first run of this suite caught that the template drafter did
-not scrub personal data copied from procedures; fixed and tested.
+short-circuits without a report; 0.5 s for the suite. The same 15 cases with an **LLM drafter** (Gemini 3.5 Flash-Lite
+through its OpenAI-compatible endpoint, 2026-12-04) also pass **15/15** with no retries: citation precision 1.00,
+redaction 1.00, review flags 1.00, 3-6 actions per report, 11.3K tokens and 42 s for the suite, so the validate step
+and the retry loop never had to catch anything on this run, and the free-form drafter kept to the retrieved
+procedures as strictly as the template. The first run of this suite caught that the template drafter did not scrub
+personal data copied from procedures; fixed and tested.
 
 **Temporal localisation** (`vad/metrics.py`, `vad eval-segments`): temporal IoU of the predicted incident extent,
 detection at IoU >= 0.5 with the right label, window-level ROC AUC and the false-alarm rate on Normal videos, computed

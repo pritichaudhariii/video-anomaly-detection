@@ -169,8 +169,10 @@ def to_markdown(suites: list[dict], llm_note: str) -> str:
              "no email / phone / plate pattern in the final report; *review* = human-review flag vs the policy (P1/P2, confidence "
              f"below {REVIEW_THRESHOLD}, or a draft that never validated).", ""]
     for suite in suites:
-        lines += [f"## {suite['drafter']} drafter", "",
-                  "| Case | Priority | Confidence | First draft | Retries | Actions | Cites (precision) | Sections | Redacted | Review (expected / actual) | OK |",
+        lines += [f"## {suite['drafter']} drafter", ""]
+        if suite["drafter"] == "llm":
+            lines += [llm_note, ""]
+        lines += ["| Case | Priority | Confidence | First draft | Retries | Actions | Cites (precision) | Sections | Redacted | Review (expected / actual) | OK |",
                   "|---|---|---:|---|---:|---:|---|---|---|---|---|"]
         for r in suite["results"]:
             prec = "-" if r["citation_precision"] is None else f"{r['citation_precision']:.2f}"
@@ -209,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         from .llm import ChatLLM
 
         llm = ChatLLM()
-        llm_note = f"Run against {llm.base_url} ({llm.model})."
+        llm_note = f"Run against `{llm.model}` at `{llm.base_url}`, same cases and retriever as the template drafter."
         try:
             suites.append(run_suite(llm, use_langgraph=use_langgraph))
         except Exception as exc:  # noqa: BLE001 - report the failure, keep the template numbers
